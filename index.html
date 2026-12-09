@@ -35,31 +35,54 @@
 
   <script src="assets/supabase-config.js"></script>
   <script>
+    const params = new URLSearchParams(location.search);
+    const erroEl = document.getElementById('erro');
+
     async function checarSessao() {
+      // Se acabamos de voltar de um redirecionamento que falhou, não tenta de novo —
+      // isso evita o loop de ficar indo e voltando entre as páginas.
+      if (params.get('erro') === 'perfil') {
+        await supabaseClient.auth.signOut();
+        erroEl.textContent = 'Não foi possível carregar seu acesso. Faça login novamente.';
+        erroEl.hidden = false;
+        return;
+      }
       const { data } = await supabaseClient.auth.getSession();
       if (data.session) redirecionar(data.session.user.id);
     }
 
     async function redirecionar(userId) {
-      const { data: perfil } = await supabaseClient
+      const { data: perfil, error } = await supabaseClient
         .from('profiles').select('role').eq('id', userId).single();
-      if (perfil?.role === 'admin') location.href = 'admin/index.html';
-      else location.href = 'portal/index.html';
+      if (error || !perfil) {
+        console.error('Erro ao buscar perfil:', error);
+        erroEl.textContent = 'Erro ao carregar seu acesso. Tente novamente em instantes.';
+        erroEl.hidden = false;
+        return;
+      }
+      if (perfil.role === 'admin') location.href = '/admin/index.html';
+      else location.href = '/portal/index.html';
     }
 
     document.getElementById('btn-entrar').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-entrar');
       const email = document.getElementById('email').value.trim();
       const senha = document.getElementById('senha').value;
-      const erroEl = document.getElementById('erro');
       erroEl.hidden = true;
+      btn.disabled = true;
+      btn.textContent = 'Entrando...';
 
       const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: senha });
       if (error) {
         erroEl.textContent = 'E-mail ou senha incorretos.';
         erroEl.hidden = false;
+        btn.disabled = false;
+        btn.textContent = 'Entrar';
         return;
       }
-      redirecionar(data.user.id);
+      await redirecionar(data.user.id);
+      btn.disabled = false;
+      btn.textContent = 'Entrar';
     });
 
     checarSessao();
