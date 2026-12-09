@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lançamentos — Painel do Dono</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#16261f">
+<link rel="apple-touch-icon" href="/assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Energia Solar">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Lançamentos mensais</h1>
+  <p class="sub">Energia injetada, valor cobrado e aviso de pagamento de cada cliente.</p>
+  <nav>
+    <a href="index.html">Visão geral</a>
+    <a href="usinas.html">Usinas</a>
+    <a href="clientes.html">Clientes</a>
+    <a href="lancamentos.html" class="active">Lançamentos mensais</a>
+    <a href="#" onclick="sair()">Sair</a>
+  </nav>
+
+  <div class="card">
+    <h2>Lançar mês</h2>
+    <label for="cliente">Cliente</label>
+    <select id="cliente"></select>
+    <label for="mes">Mês</label>
+    <select id="mes">
+      <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option>
+      <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
+      <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
+      <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+    </select>
+    <label for="ano">Ano</label>
+    <input id="ano" type="number">
+    <label for="energia">Energia injetada (kWh)</label>
+    <input id="energia" type="number" step="0.01">
+    <label for="semDesconto">Valor da conta sem a usina (R$)</label>
+    <input id="semDesconto" type="number" step="0.01" placeholder="Valor que o cliente pagaria à Enel">
+    <label for="cobrado">Valor cobrado do cliente (R$)</label>
+    <input id="cobrado" type="number" step="0.01">
+    <label for="vencimento">Vencimento</label>
+    <input id="vencimento" type="date">
+    <button id="btn-salvar">Lançar e gerar aviso</button>
+    <p class="error" id="erro" hidden></p>
+    <p class="sub" style="margin-top:10px">Isso ainda não gera boleto — cria um aviso de pagamento que aparece no portal do cliente, com os dados pra ele pagar via Pix combinado com você. Marque como "pago" manualmente depois que confirmar o recebimento.</p>
+  </div>
+
+  <div class="card">
+    <h2>Lançamentos recentes</h2>
+    <table>
+      <thead><tr><th>Cliente</th><th>Mês/Ano</th><th>Energia</th><th>Cobrado</th><th>Vencimento</th><th>Status</th><th></th></tr></thead>
+      <tbody id="tabela"></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="../assets/supabase-config.js"></script>
+<script src="../assets/guard.js"></script>
+<script>
+let clientesCache = [];
+
+async function carregarClientes() {
+  const { data } = await supabaseClient.from('clientes').select('*').eq('ativo', true).order('nome');
+  clientesCache = data || [];
+  document.getElementById('cliente').innerHTML = clientesCache.map(c => `<option value="${c.id}">${c.nome}</option>`).join('')
+    || '<option value="">Cadastre um cliente primeiro</option>';
+}
+
+function preencherSugestao() {
+  const cliente = clientesCache.find(c => c.id === document.getElementById('cliente').value);
+  const semDesconto = parseFloat(document.getElementById('semDesconto').value);
+  if (cliente && !isNaN(semDesconto)) {
+    const cobrado = semDesconto * (1 - cliente.tarifa_desconto_pct / 100);
+    document.getElementById('cobrado').value = cobrado.toFixed(2);
+  }
+}
+
+async function listar() {
+  const { data } = await supabaseClient.from('lancamentos_mensais')
+    .select('*').order('ano', { ascending: false }).order('mes', { ascending: false }).limit(50);
+  const meses = ['', 'Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  document.getElementById('tabela').innerHTML = (data || []).map(l => {
+    const cliente = clientesCache.find(c => c.id === l.cliente_id);
+    return `<tr>
+      <td>${cliente ? cliente.nome : '—'}</td>
+      <td>${meses[l.mes]}/${l.ano}</td>
+      <td>${Number(l.energia_injetada_kwh).toFixed(0)} kWh</td>
+      <td>R$ ${Number(l.valor_cobrado).toFixed(2)}</td>
+      <td>${new Date(l.vencimento + 'T00:00:00').toLocaleDateString('pt-BR')}</td>
+      <td><span class="tag ${l.status_pagamento}">${l.status_pagamento}</span></td>
+      <td>${l.status_pagamento !== 'pago' ? `<button class="small secondary" onclick="marcarPago('${l.id}')">Marcar pago</button>` : ''}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7">Nenhum lançamento ainda.</td></tr>';
+}
+
+async function marcarPago(id) {
+  await supabaseClient.from('lancamentos_mensais').update({ status_pagamento: 'pago' }).eq('id', id);
+  listar();
+}
+
+document.getElementById('cliente').addEventListener('change', preencherSugestao);
+document.getElementById('semDesconto').addEventListener('input', preencherSugestao);
+
+document.getElementById('btn-salvar').addEventListener('click', async () => {
+  const erroEl = document.getElementById('erro');
+  erroEl.hidden = true;
+  const payload = {
+    cliente_id: document.getElementById('cliente').value,
+    mes: Number(document.getElementById('mes').value),
+    ano: Number(document.getElementById('ano').value),
+    energia_injetada_kwh: document.getElementById('energia').value,
+    valor_conta_sem_desconto: document.getElementById('semDesconto').value,
+    valor_cobrado: document.getElementById('cobrado').value,
+    vencimento: document.getElementById('vencimento').value,
+  };
+  if (!payload.cliente_id || !payload.ano || !payload.energia_injetada_kwh || !payload.valor_cobrado || !payload.vencimento) {
+    erroEl.textContent = 'Preencha todos os campos.'; erroEl.hidden = false; return;
+  }
+  const { error } = await supabaseClient.from('lancamentos_mensais').insert(payload);
+  if (error) { erroEl.textContent = error.message; erroEl.hidden = false; return; }
+  ['energia','semDesconto','cobrado','vencimento'].forEach(id => document.getElementById(id).value = '');
+  listar();
+});
+
+(async () => {
+  if (!(await requireAdmin())) return;
+  document.getElementById('ano').value = new Date().getFullYear();
+  await carregarClientes();
+  await listar();
+})();
+</script>
+</body>
+</html>

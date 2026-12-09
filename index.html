@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal de Energia Solar</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#16261f">
+<link rel="apple-touch-icon" href="/assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Energia Solar">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+  body{display:flex;align-items:center;justify-content:center;min-height:100vh}
+  .login-box{max-width:360px;width:100%}
+  .login-box h1{font-size:28px}
+</style>
+</head>
+<body>
+  <div class="login-box">
+    <h1>⚡ Portal de Energia</h1>
+    <p class="sub">Acompanhamento de geração solar e economia.</p>
+    <div class="card">
+      <label for="email">E-mail</label>
+      <input id="email" type="email" placeholder="seu@email.com">
+      <label for="senha">Senha</label>
+      <input id="senha" type="password" placeholder="••••••••">
+      <button id="btn-entrar">Entrar</button>
+      <p class="error" id="erro" hidden></p>
+    </div>
+  </div>
+
+  <script src="assets/supabase-config.js"></script>
+  <script>
+    async function checarSessao() {
+      const { data } = await supabaseClient.auth.getSession();
+      if (data.session) redirecionar(data.session.user.id);
+    }
+
+    async function redirecionar(userId) {
+      const { data: perfil } = await supabaseClient
+        .from('profiles').select('role').eq('id', userId).single();
+      if (perfil?.role === 'admin') location.href = 'admin/index.html';
+      else location.href = 'portal/index.html';
+    }
+
+    document.getElementById('btn-entrar').addEventListener('click', async () => {
+      const email = document.getElementById('email').value.trim();
+      const senha = document.getElementById('senha').value;
+      const erroEl = document.getElementById('erro');
+      erroEl.hidden = true;
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: senha });
+      if (error) {
+        erroEl.textContent = 'E-mail ou senha incorretos.';
+        erroEl.hidden = false;
+        return;
+      }
+      redirecionar(data.user.id);
+    });
+
+    checarSessao();
+  </script>
+</body>
+</html>

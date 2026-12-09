@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel do Dono — Energia Solar</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#16261f">
+<link rel="apple-touch-icon" href="/assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Energia Solar">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="wrap">
+  <h1 id="saudacao">Painel do Dono</h1>
+  <p class="sub">Visão geral das 4 usinas e dos clientes.</p>
+  <nav>
+    <a href="index.html" class="active">Visão geral</a>
+    <a href="usinas.html">Usinas</a>
+    <a href="clientes.html">Clientes</a>
+    <a href="lancamentos.html">Lançamentos mensais</a>
+    <a href="#" onclick="sair()">Sair</a>
+  </nav>
+
+  <div class="grid" id="stats"></div>
+
+  <div class="card">
+    <h2>Usinas</h2>
+    <table>
+      <thead><tr><th>Nome</th><th>Potência</th><th>Clientes ativos</th><th>Energia injetada (mês)</th></tr></thead>
+      <tbody id="tabela-usinas"></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="../assets/supabase-config.js"></script>
+<script src="../assets/guard.js"></script>
+<script>
+async function carregar() {
+  const perfil = await requireAdmin();
+  if (!perfil) return;
+  document.getElementById('saudacao').textContent = `Olá, ${perfil.nome || 'admin'}`;
+
+  const hoje = new Date();
+  const mes = hoje.getMonth() + 1, ano = hoje.getFullYear();
+
+  const { data: usinas } = await supabaseClient.from('usinas').select('*');
+  const { data: clientes } = await supabaseClient.from('clientes').select('*').eq('ativo', true);
+  const { data: lancamentos } = await supabaseClient.from('lancamentos_mensais')
+    .select('*').eq('mes', mes).eq('ano', ano);
+
+  const totalEnergia = (lancamentos || []).reduce((s, l) => s + Number(l.energia_injetada_kwh), 0);
+  const totalCobrado = (lancamentos || []).reduce((s, l) => s + Number(l.valor_cobrado), 0);
+  const totalPago = (lancamentos || []).filter(l => l.status_pagamento === 'pago')
+    .reduce((s, l) => s + Number(l.valor_cobrado), 0);
+  const totalPendente = totalCobrado - totalPago;
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="label">Clientes ativos</div><div class="value">${(clientes||[]).length}</div></div>
+    <div class="stat"><div class="label">Energia injetada no mês</div><div class="value accent">${totalEnergia.toFixed(0)} kWh</div></div>
+    <div class="stat"><div class="label">A receber no mês</div><div class="value">R$ ${totalCobrado.toFixed(2)}</div></div>
+    <div class="stat"><div class="label">Já recebido</div><div class="value accent">R$ ${totalPago.toFixed(2)}</div></div>
+    <div class="stat"><div class="label">Pendente</div><div class="value">R$ ${totalPendente.toFixed(2)}</div></div>
+  `;
+
+  const linhas = (usinas || []).map(u => {
+    const clientesDaUsina = (clientes || []).filter(c => c.usina_id === u.id);
+    const idsClientes = clientesDaUsina.map(c => c.id);
+    const energiaUsina = (lancamentos || [])
+      .filter(l => idsClientes.includes(l.cliente_id))
+      .reduce((s, l) => s + Number(l.energia_injetada_kwh), 0);
+    return `<tr>
+      <td>${u.nome}</td>
+      <td>${u.potencia_kwp ? u.potencia_kwp + ' kWp' : '—'}</td>
+      <td>${clientesDaUsina.length}</td>
+      <td>${energiaUsina.toFixed(0)} kWh</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('tabela-usinas').innerHTML = linhas || '<tr><td colspan="4">Nenhuma usina cadastrada ainda.</td></tr>';
+}
+carregar();
+</script>
+</body>
+</html>

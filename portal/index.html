@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meu Portal de Energia</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#16261f">
+<link rel="apple-touch-icon" href="/assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Energia Solar">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="wrap">
+  <h1 id="saudacao">Meu portal</h1>
+  <p class="sub">Acompanhamento da sua energia solar.</p>
+  <nav>
+    <a href="index.html" class="active">Meu portal</a>
+    <a href="#" onclick="sair()">Sair</a>
+  </nav>
+
+  <div class="grid" id="stats"></div>
+
+  <div class="card" id="aviso-card" hidden>
+    <h2>Pagamento do mês</h2>
+    <div class="aviso-box" id="aviso-box"></div>
+  </div>
+
+  <div class="card">
+    <h2>Histórico</h2>
+    <table>
+      <thead><tr><th>Mês/Ano</th><th>Energia injetada</th><th>Economia</th><th>Status</th></tr></thead>
+      <tbody id="tabela"></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="../assets/supabase-config.js"></script>
+<script src="../assets/guard.js"></script>
+<script>
+const meses = ['', 'Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+
+async function carregar() {
+  const perfil = await requireCliente();
+  if (!perfil) return;
+  document.getElementById('saudacao').textContent = `Olá, ${perfil.nome || ''}`;
+
+  const { data: lancamentos } = await supabaseClient.from('lancamentos_mensais')
+    .select('*').eq('cliente_id', perfil.cliente_id)
+    .order('ano', { ascending: false }).order('mes', { ascending: false });
+
+  const hoje = new Date();
+  const anoAtual = hoje.getFullYear();
+  const doAno = (lancamentos || []).filter(l => l.ano === anoAtual);
+  const economiaAno = doAno.reduce((s, l) => s + (Number(l.valor_conta_sem_desconto) - Number(l.valor_cobrado)), 0);
+  const atual = (lancamentos || [])[0];
+  const economiaMes = atual ? Number(atual.valor_conta_sem_desconto) - Number(atual.valor_cobrado) : 0;
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="label">Energia injetada (último mês)</div><div class="value accent">${atual ? Number(atual.energia_injetada_kwh).toFixed(0) : '—'} kWh</div></div>
+    <div class="stat"><div class="label">Economia do mês</div><div class="value accent">R$ ${economiaMes.toFixed(2)}</div></div>
+    <div class="stat"><div class="label">Economia acumulada em ${anoAtual}</div><div class="value">R$ ${economiaAno.toFixed(2)}</div></div>
+  `;
+
+  if (atual && atual.status_pagamento !== 'pago') {
+    const msg = encodeURIComponent(`Olá! Quero pagar minha conta de energia de ${meses[atual.mes]}/${atual.ano}, no valor de R$ ${Number(atual.valor_cobrado).toFixed(2)}.`);
+    document.getElementById('aviso-card').hidden = false;
+    document.getElementById('aviso-box').innerHTML = `
+      <p style="margin:0 0 8px"><strong>Referente a ${meses[atual.mes]}/${atual.ano}</strong></p>
+      <p style="margin:0 0 4px">Valor: <strong>R$ ${Number(atual.valor_cobrado).toFixed(2)}</strong></p>
+      <p style="margin:0 0 12px">Vencimento: ${new Date(atual.vencimento + 'T00:00:00').toLocaleDateString('pt-BR')}</p>
+      <a href="https://wa.me/${ADMIN_WHATSAPP}?text=${msg}" target="_blank"><button>Combinar pagamento no WhatsApp</button></a>
+    `;
+  } else if (atual) {
+    document.getElementById('aviso-card').hidden = false;
+    document.getElementById('aviso-box').className = 'aviso-box pago';
+    document.getElementById('aviso-box').innerHTML = `<p style="margin:0">Pagamento de ${meses[atual.mes]}/${atual.ano} confirmado. ✅</p>`;
+  }
+
+  document.getElementById('tabela').innerHTML = (lancamentos || []).map(l => {
+    const economia = Number(l.valor_conta_sem_desconto) - Number(l.valor_cobrado);
+    return `<tr>
+      <td>${meses[l.mes]}/${l.ano}</td>
+      <td>${Number(l.energia_injetada_kwh).toFixed(0)} kWh</td>
+      <td>R$ ${economia.toFixed(2)}</td>
+      <td><span class="tag ${l.status_pagamento}">${l.status_pagamento}</span></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="4">Ainda não há lançamentos.</td></tr>';
+}
+carregar();
+</script>
+</body>
+</html>
