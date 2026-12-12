@@ -30,6 +30,10 @@
       <input id="senha" type="password" placeholder="••••••••">
       <button id="btn-entrar">Entrar</button>
       <p class="error" id="erro" hidden></p>
+      <p class="error" id="aviso" hidden style="color:var(--accent)"></p>
+      <p style="margin-top:14px;text-align:center">
+        <a href="#" id="link-esqueci" style="font-size:13px">Esqueci minha senha</a>
+      </p>
     </div>
   </div>
 
@@ -83,6 +87,28 @@
       await redirecionar(data.user.id);
       btn.disabled = false;
       btn.textContent = 'Entrar';
+    });
+
+    document.getElementById('link-esqueci').addEventListener('click', async (e) => {
+      e.preventDefault();
+      const avisoEl = document.getElementById('aviso');
+      const email = document.getElementById('email').value.trim();
+      erroEl.hidden = true;
+      if (!email) {
+        erroEl.textContent = 'Digite seu e-mail no campo acima primeiro, depois clique em "Esqueci minha senha".';
+        erroEl.hidden = false;
+        return;
+      }
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo: location.origin + '/redefinir-senha.html'
+      });
+      if (error) {
+        erroEl.textContent = 'Não foi possível enviar o e-mail. Tente novamente.';
+        erroEl.hidden = false;
+        return;
+      }
+      avisoEl.textContent = 'Enviamos um e-mail com o link pra redefinir sua senha.';
+      avisoEl.hidden = false;
     });
 
     checarSessao();

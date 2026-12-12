@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redefinir Senha</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#16261f">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+  body{display:flex;align-items:center;justify-content:center;min-height:100vh}
+  .login-box{max-width:360px;width:100%}
+</style>
+</head>
+<body>
+  <div class="login-box">
+    <h1 style="font-size:24px">Definir nova senha</h1>
+    <div class="card">
+      <label for="senha1">Nova senha</label>
+      <input id="senha1" type="password" placeholder="••••••••">
+      <label for="senha2">Confirme a nova senha</label>
+      <input id="senha2" type="password" placeholder="••••••••">
+      <button id="btn-salvar">Salvar nova senha</button>
+      <p class="error" id="erro" hidden></p>
+      <p class="error" id="aviso" hidden style="color:var(--accent)"></p>
+    </div>
+  </div>
+
+  <script src="assets/supabase-config.js"></script>
+  <script>
+    const erroEl = document.getElementById('erro');
+    const avisoEl = document.getElementById('aviso');
+
+    // O link do e-mail já loga a pessoa numa sessão temporária de recuperação.
+    supabaseClient.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        // sessão de recuperação confirmada, pode trocar a senha
+      }
+    });
+
+    document.getElementById('btn-salvar').addEventListener('click', async () => {
+      erroEl.hidden = true;
+      avisoEl.hidden = true;
+      const s1 = document.getElementById('senha1').value;
+      const s2 = document.getElementById('senha2').value;
+
+      if (s1.length < 6) {
+        erroEl.textContent = 'A senha precisa ter pelo menos 6 caracteres.';
+        erroEl.hidden = false;
+        return;
+      }
+      if (s1 !== s2) {
+        erroEl.textContent = 'As senhas não são iguais.';
+        erroEl.hidden = false;
+        return;
+      }
+
+      const { error } = await supabaseClient.auth.updateUser({ password: s1 });
+      if (error) {
+        erroEl.textContent = 'Não foi possível trocar a senha. Peça um novo link de recuperação.';
+        erroEl.hidden = false;
+        return;
+      }
+      avisoEl.textContent = 'Senha alterada! Redirecionando...';
+      avisoEl.hidden = false;
+      setTimeout(() => location.href = '/index.html', 1500);
+    });
+  </script>
+</body>
+</html>

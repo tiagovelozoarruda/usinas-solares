@@ -25,6 +25,15 @@
 
   <div class="grid" id="stats"></div>
 
+  <div class="card">
+    <h2>Enviar conta de luz do mês</h2>
+    <p class="sub" id="status-conta" style="margin-bottom:10px">Carregando...</p>
+    <label for="arquivo-conta">Foto ou PDF da conta</label>
+    <input id="arquivo-conta" type="file" accept="image/*,.pdf">
+    <button id="btn-enviar-conta">Enviar conta</button>
+    <p class="error" id="erro-conta" hidden></p>
+  </div>
+
   <div class="card" id="aviso-card" hidden>
     <h2>Pagamento do mês</h2>
     <div class="aviso-box" id="aviso-box"></div>
@@ -44,10 +53,67 @@
 <script>
 const meses = ['', 'Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
+let perfilAtual = null;
+
+async function carregarStatusConta() {
+  const hoje = new Date();
+  const mes = hoje.getMonth() + 1, ano = hoje.getFullYear();
+  const { data } = await supabaseClient.from('contas_enviadas')
+    .select('*').eq('cliente_id', perfilAtual.cliente_id).eq('mes', mes).eq('ano', ano).maybeSingle();
+  const statusEl = document.getElementById('status-conta');
+  if (data) {
+    statusEl.textContent = data.revisado
+      ? `Conta de ${meses[mes]}/${ano} recebida e já conferida. ✅`
+      : `Conta de ${meses[mes]}/${ano} enviada em ${new Date(data.enviado_em).toLocaleDateString('pt-BR')}, aguardando conferência.`;
+  } else {
+    statusEl.textContent = `Ainda não recebemos a conta de ${meses[mes]}/${ano}.`;
+  }
+}
+
+document.getElementById('btn-enviar-conta').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-enviar-conta');
+  const erroEl2 = document.getElementById('erro-conta');
+  erroEl2.hidden = true;
+  const input = document.getElementById('arquivo-conta');
+  const arquivo = input.files[0];
+  if (!arquivo) { erroEl2.textContent = 'Escolha um arquivo primeiro.'; erroEl2.hidden = false; return; }
+
+  btn.disabled = true;
+  btn.textContent = 'Enviando...';
+
+  const hoje = new Date();
+  const mes = hoje.getMonth() + 1, ano = hoje.getFullYear();
+  const extensao = arquivo.name.split('.').pop();
+  const caminho = `${perfilAtual.cliente_id}/${ano}-${mes}.${extensao}`;
+
+  const { error: errUpload } = await supabaseClient.storage.from('contas').upload(caminho, arquivo, { upsert: true });
+  if (errUpload) {
+    erroEl2.textContent = 'Erro ao enviar o arquivo. Tente novamente.';
+    erroEl2.hidden = false;
+    btn.disabled = false;
+    btn.textContent = 'Enviar conta';
+    return;
+  }
+
+  const { error: errRegistro } = await supabaseClient.from('contas_enviadas').upsert({
+    cliente_id: perfilAtual.cliente_id, mes, ano, storage_path: caminho,
+    enviado_em: new Date().toISOString(), revisado: false
+  }, { onConflict: 'cliente_id,mes,ano' });
+
+  btn.disabled = false;
+  btn.textContent = 'Enviar conta';
+  if (errRegistro) { erroEl2.textContent = 'Erro ao registrar o envio.'; erroEl2.hidden = false; return; }
+
+  input.value = '';
+  carregarStatusConta();
+});
+
 async function carregar() {
   const perfil = await requireCliente();
   if (!perfil) return;
+  perfilAtual = perfil;
   document.getElementById('saudacao').textContent = `Olá, ${perfil.nome || ''}`;
+  carregarStatusConta();
 
   const { data: lancamentos } = await supabaseClient.from('lancamentos_mensais')
     .select('*').eq('cliente_id', perfil.cliente_id)

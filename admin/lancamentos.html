@@ -27,6 +27,14 @@
   </nav>
 
   <div class="card">
+    <h2>Contas recebidas, aguardando conferência</h2>
+    <table>
+      <thead><tr><th>Cliente</th><th>Mês/Ano</th><th>Enviada em</th><th></th><th></th></tr></thead>
+      <tbody id="tabela-contas"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
     <h2>Lançar mês</h2>
     <label for="cliente">Cliente</label>
     <select id="cliente"></select>
@@ -105,6 +113,34 @@ async function marcarPago(id) {
   listar();
 }
 
+const meses = ['', 'Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+
+async function listarContas() {
+  const { data } = await supabaseClient.from('contas_enviadas')
+    .select('*').eq('revisado', false).order('enviado_em', { ascending: false });
+  document.getElementById('tabela-contas').innerHTML = (data || []).map(c => {
+    const cliente = clientesCache.find(cl => cl.id === c.cliente_id);
+    return `<tr>
+      <td>${cliente ? cliente.nome : '—'}</td>
+      <td>${meses[c.mes]}/${c.ano}</td>
+      <td>${new Date(c.enviado_em).toLocaleDateString('pt-BR')}</td>
+      <td><button class="small secondary" onclick="verConta('${c.storage_path}')">Ver arquivo</button></td>
+      <td><button class="small secondary" onclick="marcarRevisada('${c.id}')">Marcar conferida</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5">Nenhuma conta pendente.</td></tr>';
+}
+
+async function verConta(caminho) {
+  const { data, error } = await supabaseClient.storage.from('contas').createSignedUrl(caminho, 60);
+  if (error) { alert('Não foi possível abrir o arquivo.'); return; }
+  window.open(data.signedUrl, '_blank');
+}
+
+async function marcarRevisada(id) {
+  await supabaseClient.from('contas_enviadas').update({ revisado: true }).eq('id', id);
+  listarContas();
+}
+
 document.getElementById('cliente').addEventListener('change', preencherSugestao);
 document.getElementById('semDesconto').addEventListener('input', preencherSugestao);
 
@@ -134,6 +170,7 @@ document.getElementById('btn-salvar').addEventListener('click', async () => {
   document.getElementById('ano').value = new Date().getFullYear();
   await carregarClientes();
   await listar();
+  await listarContas();
 })();
 </script>
 </body>
